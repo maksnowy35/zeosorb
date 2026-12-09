@@ -9,3 +9,38 @@ venv/
 # IDE
 .idea/
 .DS_Store
+
+# Local settings and logs
+.env
+.env.*
+!.env.example
+*.local
+*.log
+
+# Source material that stays on my machine: drawings and documentation of real installations,
+# supplier and customer files, control-panel photos, the thesis file itself.
+# Keep such files in /private/ (or anywhere outside the repo).
+/private/
+/materials/
+/source/
+/docs/private/
+/docs/source/
+*.pdf
+*.dwg
+*.dxf
+*.vsd
+*.vsdx
+*.drawio
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+*.jpg
+*.jpeg
+*.heic
+/*.png
+Screenshot*
+Zrzut*
+IMG_*

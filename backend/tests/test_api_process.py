@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.schemas_process import CycleBedIn
 
 client = TestClient(app)
 API = "/api/v1"
@@ -16,6 +17,14 @@ def test_defaults(defaults):
     assert defaults["feed"]["segments"][0]["D_mm"] == 40
     assert defaults["feed"]["segments"][1]["D_mm"] == 90
     assert "two_bed_10_step" in defaults["presets"]
+
+
+def test_bed_presets_are_valid_beds(defaults):
+    presets = defaults["bed_presets"]
+    for p in presets.values():
+        CycleBedIn(diameter_m=p["diameter_m"], height_m=p["height_m"])
+    bed = defaults["cycle"]["bed"]
+    assert (bed["diameter_m"], bed["height_m"]) in {(p["diameter_m"], p["height_m"]) for p in presets.values()}
 
 
 def test_feed_default_line():

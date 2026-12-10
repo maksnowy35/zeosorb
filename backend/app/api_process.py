@@ -45,6 +45,18 @@ def _analyse(setup: feed.FeedSetup) -> dict:
         raise HTTPException(422, str(e))
 
 
+def _bed_preset(name: str, diameter_m: float, height_m: float) -> dict:
+    """Label is built from the numbers, so the two cannot drift apart."""
+    return {"label": f"{name}, D {diameter_m:g} m x {height_m:g} m", "diameter_m": diameter_m, "height_m": height_m}
+
+
+BED_PRESETS = {
+    "pilot": _bed_preset("Pilot column", 0.2, 1.0),
+    "bench": _bed_preset("Bench column", 0.1, 0.4),
+    "thesis": _bed_preset("Thesis column", 0.5, 2.89),
+}
+
+
 @router.get("/process/defaults")
 def defaults():
     return {
@@ -52,11 +64,7 @@ def defaults():
         "cycle": {"bed": CycleRequest.model_fields["bed"].default.model_dump(),
                   "plant": CycleRequest.model_fields["plant"].default.model_dump()},
         "presets": cycle.presets(),
-        "bed_presets": {
-            "pilot": {"label": "Pilot column, D 0.2 m x 1.0 m", "diameter_m": 0.2, "height_m": 1.0},
-            "bench": {"label": "Bench column, D 0.1 m x 0.4 m", "diameter_m": 0.1, "height_m": 0.4},
-            "thesis": {"label": "Thesis column, D 0.5 m x 2.89 m", "diameter_m": 0.5, "height_m": 2.89},
-        },
+        "bed_presets": BED_PRESETS,
         "fluids": list(fluids.FLUIDS),
     }
 

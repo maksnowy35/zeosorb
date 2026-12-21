@@ -228,6 +228,8 @@
             <div><dt>Recovery units</dt><dd>{{ num(res.kpi.compressor_kWh) }} kWh per cycle</dd></div>
             <div><dt>Energy per kg fed</dt><dd>{{ num(res.kpi.specific_energy_kWh_kg) }} kWh/kg</dd></div>
             <div><dt>Bed temperature</dt><dd>{{ res.thermal.T_mean_min.toFixed(0) }} to {{ res.thermal.T_mean_max.toFixed(0) }} °C, time constant {{ num(res.thermal.tau_h) }} h</dd></div>
+            <div><dt>Pressure drop</dt><dd>up to {{ num(res.kpi.dp_max, 2) }} Pa, {{ pct(res.kpi.dp_rel_max, 1) }} of bed pressure</dd></div>
+            <div><dt>Gas flow upwards</dt><dd>up to {{ pct(res.kpi.lift_max) }} of what lifts the grains</dd></div>
           </dl>
         </header>
 
@@ -330,8 +332,9 @@
                   <th scope="col">Bed B [bar g]</th>
                   <th scope="col">Feed [kg]</th>
                   <th scope="col">Product [kg]</th>
-                  <th scope="col">Regenerate [kg]</th>
-                  <th scope="col">Jacket heat [kWh]</th>
+                  <th scope="col">Regen. [kg]</th>
+                  <th scope="col">Heat [kWh]</th>
+                  <th scope="col">Δp [Pa]</th>
                 </tr>
               </thead>
               <tbody>
@@ -349,6 +352,7 @@
                     <td class="n">{{ num(row.product) }}@if (row.strongShare !== null) {<small>{{ pct(row.strongShare) }} {{ res.kpi.strong }}</small>}</td>
                     <td class="n">{{ num(row.regen) }}</td>
                     <td class="n">{{ num(row.heat) }}</td>
+                    <td class="n">{{ num(row.dp, 2) }}</td>
                   </tr>
                 }
               </tbody>

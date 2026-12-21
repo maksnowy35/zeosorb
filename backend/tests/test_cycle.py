@@ -123,3 +123,25 @@ def test_bed_uses_corrected_structure_and_grain_kinetics():
     y = bed.initial(373.15, 0.8e5 + 1e5)
     k = bed.ldf_coefficients(y)
     assert 30 < 1 / k.max() < 3000
+
+
+def test_uniform_pressure_holds_for_the_default_cycle(ten_result):
+    assert 0 < ten_result["kpi"]["dp_rel_max"] < cycle.DP_REL_LIMIT
+    assert ten_result["kpi"]["lift_max"] < cycle.LIFT_LIMIT
+    assert "Ergun" not in " ".join(f["text"] for f in ten_result["findings"])
+
+
+def test_grains_lift_only_when_gas_goes_up():
+    steps = [cycle.Step("fill", 600, "fill", "idle"), cycle.Step("evacuate", 600, "evacuate", "idle")]
+    res = cycle.run(FAST, cycle.Plant(), steps, max_cycles=1)
+    fill, evac = (s["beds"]["A"] for s in res["steps"])
+    assert fill["lift_max"] == 0 and fill["dp_max"] > 0
+    assert evac["lift_max"] > 0
+
+
+def test_narrow_bed_on_a_big_pump_is_flagged():
+    steps = [cycle.Step("fill", 1800, "fill", "idle"), cycle.Step("evacuate", 1800, "evacuate", "idle")]
+    plant = cycle.Plant(vacuum_speed=200.0, vacuum_max_flow=200.0)
+    res = cycle.run(cycle.BedSpec(cells=8, diameter=0.05, height=2.0), plant, steps, max_cycles=1)
+    text = " ".join(f["text"] for f in res["findings"])
+    assert "Ergun" in text and "lifts the grains" in text

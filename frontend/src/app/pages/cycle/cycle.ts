@@ -351,6 +351,7 @@ export class Cycle {
         strongShare,
         regen: sum(a.regen_kg) + sum(b.regen_kg),
         heat: a.heat_in_kWh + b.heat_in_kWh,
+        dp: Math.max(a.dp_max, b.dp_max),
         flagged: res.findings.some(f => f.severity === 'warning' && (f.steps ?? []).includes(s.index)),
       };
     });

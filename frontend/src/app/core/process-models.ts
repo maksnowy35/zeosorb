@@ -157,6 +157,8 @@ export interface BedStepInfo {
   regen_kg: Record<string, number>; purge_kg: Record<string, number>;
   heat_in_kWh: number; heat_out_kWh: number;
   jacket_T: number | null;
+  /** Ergun pressure drop [Pa], its share of the bed pressure, upward gas velocity over the lifting velocity */
+  dp_max: number; dp_rel_max: number; lift_max: number;
 }
 
 export interface CycleStepResult {
@@ -188,6 +190,7 @@ export interface CycleResponse {
   kpi: {
     cycle_time_h: number; feed_kg: number; feed_rate_kg_h: number; product_kg: number; regen_kg: number; purge_kg: number;
     zeolite_kg: number; productivity: number; heat_in_kWh: number; heat_out_kWh: number; compressor_kWh: number;
+    dp_max: number; dp_rel_max: number; lift_max: number;
     mass_balance_error: number; weak: string; strong: string; specific_energy_kWh_kg: number;
     product_purity?: number | null; product_recovery?: number | null; extract_purity?: number | null; extract_recovery?: number | null;
   };

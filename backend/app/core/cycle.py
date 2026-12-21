@@ -11,8 +11,8 @@ x = H the bottom (product out, purge in) - the usual counter-current arrangement
     energy           (rho_b (c_s + sum q_i c_p,i) + wall + gas) dT/dt
                        = convection + sum dH_i rho_b dq_i/dt + U A (T_jacket - T)
 
-The pressure is taken uniform along the bed (pressure drop through a slow-cycling bed is tiny next to
-the swing) but changes in time. dP/dt follows from the global mass balance and the flow between
+The pressure is taken uniform along the bed but changes in time. The Ergun pressure drop that goes with
+the computed flows is worked out afterwards for every step, to check that this holds. dP/dt follows from the global mass balance and the flow between
 cells from the cell balances - no momentum equation needed.
 
 Heat exchange with the jacket goes through the bed-to-wall film and the radial conduction of the
@@ -30,7 +30,7 @@ from typing import Literal
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from . import fluids, isotherms, materials, transport
+from . import fluids, hydraulics, isotherms, materials, transport
 from .constants import P_PROCESS, T_PROCESS
 
 R = fluids.R_GAS
@@ -39,6 +39,9 @@ P_ATM = fluids.P_ATM
 Mode = Literal["fill", "adsorb", "blowdown", "evacuate", "purge", "idle"]
 MODES: tuple[str, ...] = ("fill", "adsorb", "blowdown", "evacuate", "purge", "idle")
 Semantics = Literal["controller", "transition"]
+
+DP_REL_LIMIT = 0.1     # pressure drop over bed pressure where the uniform-pressure model stops being fair
+LIFT_LIMIT = 0.7       # upward velocity over the minimum fluidisation velocity, usual design margin
 
 
 @dataclass
@@ -115,6 +118,7 @@ class Bed:
                 raise ValueError(f"no adsorption data for {n} on {spec.zeolite}")
         self.iso = isotherms.Mixture(spec.zeolite, self.names)
         self.M = np.array([refs[n].molar_mass / 1000.0 for n in self.names])        # kg/mol
+        self.mu = np.array([refs[n].viscosity for n in self.names])                 # Pa s at T_PROCESS
         self.cp = np.array([fluids.fluid(n).ideal_gas_cp_molar() for n in self.names])  # J/(mol K)
         self.dH = self.iso.dH
 
@@ -292,7 +296,9 @@ class Bed:
         return self._k_ldf(p_bar, T, P)[:, :, 0]
 
     # -- right-hand side --
-    def rhs(self, Y: np.ndarray, mode: str, ctrl: dict | None, purge_pressure: float, F_feed=None) -> np.ndarray:
+    def rhs(self, Y: np.ndarray, mode: str, ctrl: dict | None, purge_pressure: float, F_feed=None,
+            return_faces: bool = False) -> np.ndarray:
+        """dY/dt, or with return_faces the molar flows between the cells (N + 1, K), positive downwards."""
         one_d = Y.ndim == 1
         q, T, y, P = self.unpack(Y)
         N, nc = self.N, self.nc
@@ -345,6 +351,9 @@ class Bed:
             conv = down * cp_above * (T_above - T) + up * cp_below * (T_below - T)
             Tdot = (S + conv) / C
 
+        if return_faces:
+            return faces
+
         # composition
         y_above = np.concatenate([np.broadcast_to(self.y_feed[None, :, None], (1, nc, T.shape[1])), y[:-1]], axis=0)
         y_below = np.concatenate([y[1:], np.broadcast_to(self.y_purge[None, :, None], (1, nc, T.shape[1]))], axis=0)
@@ -360,6 +369,31 @@ class Bed:
         return out[:, 0] if one_d else out
 
     # -- derived quantities on a set of states --
+    def viscosity(self, y: np.ndarray, T: np.ndarray) -> np.ndarray:
+        """Gas viscosity (N, K): Herning-Zipperer mixing, T^0.9 from the 100 °C values."""
+        w = y * np.sqrt(self.M)[None, :, None]
+        mix = (w * self.mu[None, :, None]).sum(axis=1) / w.sum(axis=1)
+        return mix * (T / T_PROCESS) ** 0.9
+
+    def pressure_drop(self, Ys: np.ndarray, mode: str, ctrl: dict | None, purge_pressure: float,
+                      F_feed=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """
+        On sampled states (n, K): Ergun pressure drop over the bed [Pa], the same as a share of the
+        bed pressure, and the fastest upward gas velocity over the velocity that would lift the grains.
+        """
+        _, T, y, P = self.unpack(Ys)
+        P = np.maximum(P, 50.0)          # same floor as in rhs
+        faces = self.rhs(Ys, mode, ctrl, purge_pressure, F_feed, return_faces=True)
+        flow = 0.5 * (faces[:-1] + faces[1:])                                # mol/s through each cell
+        c = P[None, :] / (R * T)
+        rho = c * np.einsum("nik,i->nk", y, self.M)
+        mu = self.viscosity(y, T)
+        u = flow / (c * self.area)
+        d_p = 2.0 * self.Rp
+        dp = np.abs(hydraulics.pressure_gradient(u, mu, rho, d_p, self.eps_b).sum(axis=0)) * self.spec.height / self.N
+        u_mf = hydraulics.minimum_fluidization(mu, rho, self.rho_p, d_p, self.eps_b)
+        return dp, dp / P, np.maximum(-u / u_mf, 0.0).max(axis=0)
+
     def sensors(self, Y: np.ndarray) -> dict:
         q, T, y, P = self.unpack(Y)
         idx = [self.N // 6, self.N // 2, (5 * self.N) // 6]
@@ -583,6 +617,7 @@ def run(spec: BedSpec, plant: Plant, steps: list[Step], semantics: Semantics = "
                     if reached.any():
                         t_reach = float(ts[int(np.argmax(reached))])
 
+                dp, dp_rel, lift = bed.pressure_drop(Ys, modes[b], ctrls[b], purge_p, feeds[b])
                 kg = lambda v: {n: float(x * m) for n, x, m in zip(bed.names, v, bed.M)}
                 bed_info[b] = {
                     "mode": modes[b],
@@ -595,6 +630,8 @@ def run(spec: BedSpec, plant: Plant, steps: list[Step], semantics: Semantics = "
                     "regen_kg": kg(moles["regen"]), "purge_kg": kg(moles["purge"]),
                     "heat_in_kWh": h_in / 3.6e6, "heat_out_kWh": h_out / 3.6e6,
                     "jacket_T": bed.jacket(modes[b]),
+                    "dp_max": float(dp.max()), "dp_rel_max": float(dp_rel.max()),
+                    "lift_max": float(lift.max()),
                 }
                 state[b] = Ys[:, -1].copy()
 
@@ -685,6 +722,8 @@ def _report(bed: Bed, plant: Plant, steps, steps_rec, series, totals, profiles, 
         "mass_balance_error": max(closure),
         "weak": names[weak], "strong": names[strong],
     }
+    infos = [r.beds[b] for r in steps_rec for b in ("A", "B")]
+    kpi |= {k: max(i[k] for i in infos) for k in ("dp_max", "dp_rel_max", "lift_max")}
     kpi["specific_energy_kWh_kg"] = (kpi["heat_in_kWh"] + kpi["compressor_kWh"]) / max(kpi["feed_kg"], 1e-9)
     if bed.nc > 1:
         kpi["product_purity"] = float(tot["product"][weak] / prod_total) if prod_total > 0 else None
@@ -795,6 +834,22 @@ def findings(bed: Bed, plant: Plant, steps: list[Step], res: dict) -> list[dict]
                            f"{listing([str(h) for h in sorted(set(hits))])}, up to {worst:.0%} of the product stream "
                            f"(feed: {feed_share:.0%}). The adsorption steps are long for this bed and feed; shorten them "
                            f"or lower the feed limit.", sorted(set(hits)))
+
+    # hydraulics: does the uniform-pressure assumption hold, do the grains stay put
+    def over(key: str, limit: float) -> tuple[list[int], float]:
+        vals = {s["index"]: max(i[key] for i in s["beds"].values()) for s in res["steps"]}
+        return [i for i, v in vals.items() if v > limit], max(vals.values())
+
+    idx, worst = over("dp_rel_max", DP_REL_LIMIT)
+    if idx:
+        add("warning", f"The pressure drop along the bed reaches {worst:.0%} of the bed pressure (Ergun). The model takes one "
+                       "pressure for the whole bed, so in these steps the far end is evacuated less than shown. A wider or "
+                       "shorter bed, coarser grains or a slower vacuum brings it down.", idx)
+    idx, worst = over("lift_max", LIFT_LIMIT)
+    if idx:
+        add("warning", f"The upward gas flow reaches {worst:.0%} of the velocity that lifts the grains. Above about "
+                       f"{LIFT_LIMIT:.0%} the bed starts to move and the grains wear; throttle the flow at the start of "
+                       "these steps or hold the bed down.", idx)
 
     # desorption depth
     ads_end = des_end = None

@@ -174,6 +174,8 @@ At steady state, with the defaults:
 - The jacket swings 100 K, the bed only 43 K: across 100 mm of packing U = 5.2 W/m²K and the thermal time constant is 3.7 h,
   as long as the cycle. The bed even cools during blowdown and desorption I (the heat of desorption outruns the jacket), so
   most of the regeneration is done by the vacuum; a third of the loading stays on the zeolite from cycle to cycle.
+- One pressure for the whole bed is a fair assumption here: the Ergun drop peaks at 36 Pa, 0.2 % of the bed pressure, and the
+  gas drawn off the top moves at 4 % of the velocity that would lift the grains. Both are checked for every step.
 
 The isotherm parameters behind this (saturation capacity, heat of adsorption) are estimates anchored to the thesis
 points; the cycle model is meant for comparing settings and spotting problems in a sequence, not for sizing.
@@ -230,6 +232,7 @@ backend/
   app/core/
     materials.py     material data + bed structure derived from the thesis measurements
     transport.py     equilibrium, diffusion, Re/Sc/Sh, dispersion
+    hydraulics.py    Ergun pressure drop, minimum fluidisation velocity
     pipeline.py      the whole chain for one pair -> Bed
     audit.py         both modes side by side, with the source of each value
     rosen.py         analytical solution
@@ -274,7 +277,7 @@ scripts/make_figures.py   figures in docs/img
 - Undiluted feed in a model built for a trace component: the gas does not slow down as it is adsorbed. The
   stoichiometric time is a mass balance and holds; treat the width of the front as indicative.
 - The cycle model has competition and heat effects, but its isotherm parameters are estimates, the pressure is uniform
-  along the bed, and the radial temperature profile is lumped into one heat-transfer coefficient.
+  along the bed (the Ergun drop is computed afterwards and flagged above 10 %), and the radial temperature profile is lumped into one heat-transfer coefficient.
 - Diffusion inside the zeolite crystals is taken as fast. For R22 and R125 in 4A it may be the slowest step.
 - Voidage measured in a small vessel, so a bit higher than in a large column; macropore data from 13X beads.
 - Pipe flow of blends uses pseudo-pure fluids, so the glide inside the evaporating section is approximated.
@@ -288,7 +291,8 @@ scripts/make_figures.py   figures in docs/img
 - [ ] fit Langmuir / Toth parameters to measured isotherms at several temperatures
 - [ ] IAST for blends, roll-up in the breakthrough pages
 - [ ] radial temperature profile in wide beds, internal heat-exchange tubes
-- [ ] pressure drop along the bed (Ergun) in the cycle model
+- [x] pressure drop along the bed (Ergun), checked after every step of the cycle
+- [ ] pressure profile solved together with the balances, for deep vacuum and fine grains
 
 ## Versions
 
@@ -302,6 +306,7 @@ from an audit of the thesis model, and `1.1.0` added the feed line from a two-ph
 - E. Glueckauf, *Theory of chromatography, part 10*, Trans. Faraday Soc. 51 (1955) 1540.
 - M. L. Paderewski, *Procesy adsorpcyjne w inżynierii chemicznej*, WNT, Warszawa 1999.
 - N. Wakao, T. Funazkri, Chem. Eng. Sci. 33 (1978) 1375.
+- S. Ergun, *Fluid flow through packed columns*, Chem. Eng. Prog. 48 (1952) 89.
 - M. F. Edwards, J. F. Richardson, *Gas dispersion in packed beds*, Chem. Eng. Sci. 23 (1968) 109.
 - D. K. J. A. Wanigarathna et al., *Adsorption separation of R-22, R-32 and R-125 fluorocarbons using 4A molecular sieve zeolite*, ChemistrySelect 1 (2016).
 - D. K. J. A. Wanigarathna et al., *Adsorption separation of R134a, R125 and R143a fluorocarbon mixtures using 13X and surface-modified 5A zeolites*, AIChE J. (2017).

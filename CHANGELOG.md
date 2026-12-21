@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Ergun pressure drop and minimum fluidisation velocity (`app/core/hydraulics.py`): `pressure_drop` in
+  `/breakthrough`; per step and as KPIs in `/cycle`, with findings when the drop exceeds 10 % of the bed pressure or
+  the upward flow gets near the velocity that lifts the grains
+
 ## [1.1.0]
 
 ### Added

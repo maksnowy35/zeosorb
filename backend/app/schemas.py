@@ -75,6 +75,7 @@ class BreakthroughResponse(BaseModel):
     equilibrium: dict[str, float]
     diffusion: dict[str, float]
     hydraulics: dict[str, float]
+    pressure_drop: dict[str, float]   # Ergun over the whole bed [Pa], share of the bed pressure, u and u_mf [m/s]
     film: dict[str, float]
     film_correlation: str
     rosen: dict[str, float]

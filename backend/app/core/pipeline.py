@@ -3,7 +3,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Literal
 
-from . import materials, rosen, transport
+from . import hydraulics, materials, rosen, transport
 from .constants import BED_HEIGHT, COLUMN_DIAMETER, P_PROCESS, T_PROCESS
 
 Mode = Literal["corrected", "thesis"]
@@ -135,6 +135,12 @@ def run(inp: BedInput) -> dict:
     w = w_k / eps
     z = eps / (1.0 - eps)
 
+    # pressure drop: always with the space between the grains, the thesis voidage has no meaning here
+    eps_b = zeo.interparticle_voidage
+    dp = hydraulics.pressure_gradient(w_k, mu, rho, d_p, eps_b) * inp.bed_height
+    u_mf = hydraulics.minimum_fluidization(mu, rho, zeo.envelope_density, d_p, eps_b)
+    pressure_drop = {"dp": float(dp), "dp_rel": float(dp / inp.pressure), "u": w_k, "u_mf": float(u_mf)}
+
     # film
     sc = transport.schmidt(mu, d_mol, rho)
     if thesis:
@@ -166,6 +172,7 @@ def run(inp: BedInput) -> dict:
         "diffusion": diffusion,
         "hydraulics": {"area": area, "V": v_dot, "w_k": w_k, "w": w, "eps": eps, "z": z,
                        "t_residence": bed.t_ref},
+        "pressure_drop": pressure_drop,
         "film": {"Re": re, "Sc": sc, "Sh": sh, "kcg": kcg},
         "film_correlation": correlation,
         "rosen": {"lambda": lam, "psi": psi, "spread": rosen.spread(lam, psi)},

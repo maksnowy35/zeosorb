@@ -86,6 +86,7 @@ export interface BreakthroughResponse {
   equilibrium: Record<string, number>;
   diffusion: Record<string, number>;
   hydraulics: Record<string, number>;
+  pressure_drop: { dp: number; dp_rel: number; u: number; u_mf: number };
   film: Record<string, number>;
   film_correlation: string;
   rosen: Record<string, number>;

@@ -133,6 +133,9 @@
             {{ pct(1 - d.spreading['mass_transfer_share']) }}
           </span>
         </div>
+        <p class="note">
+          Pressure drop over the bed: {{ num(d.pressure_drop.dp, 2) }} Pa (Ergun), {{ pct(d.pressure_drop.dp_rel, 2) }} of the bed pressure.
+        </p>
       </div>
 
       <section class="sweep">

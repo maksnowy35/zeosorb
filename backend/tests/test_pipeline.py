@@ -85,3 +85,10 @@ def test_audit_rows_cover_both_modes():
     assert rows["ε"]["thesis"] == 0.633 and rows["ε"]["corrected"] == pytest.approx(0.496, abs=0.002)
     assert rows["t_b"]["corrected"] == pytest.approx(run("corrected", tortuosity=4.0)["breakthrough"]["0.05"])
     assert all(r["thesis_source"] and r["corrected_source"] for r in rows.values())
+
+
+def test_pressure_drop_is_the_same_in_both_modes_and_small():
+    a, b = run("thesis")["pressure_drop"], run("corrected")["pressure_drop"]
+    assert a == b                         # a property of the packing, not of the adsorption model
+    assert 0 < b["dp_rel"] < 0.01
+    assert b["u"] < 0.1 * b["u_mf"]

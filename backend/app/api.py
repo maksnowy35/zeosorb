@@ -97,6 +97,7 @@ def breakthrough(req: BreakthroughRequest):
         equilibrium=res["equilibrium"],
         diffusion=res["diffusion"],
         hydraulics=res["hydraulics"],
+        pressure_drop=res["pressure_drop"],
         film=res["film"],
         film_correlation=res["film_correlation"],
         rosen=res["rosen"],

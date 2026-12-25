@@ -171,6 +171,11 @@ table {
 }
 
 .results {
+  // eleven columns have to fit next to the inputs
+  th, td {
+    padding-inline: 0.28rem;
+  }
+
   tbody tr {
     cursor: pointer;
 

@@ -165,7 +165,7 @@ pages.
 
 At steady state, with the defaults:
 
-- 5.1 kg/h of R410A in; R125 comes out at 76 % purity (61 % recovered), the regenerate is 66 % R32 (80 % recovered).
+- 5.1 kg/h of R410A in; R125 comes out at 76 % purity (59 % recovered), the regenerate is 66 % R32 (80 % recovered).
 - R32 slips into the product in most steps, up to 31 % of the product stream: for this bed and feed the adsorption steps
   are long, and the page says so.
 - Filling and adsorption IV stop at +0.99 bar g, just short of their +1.00 bar g target in 1800 s.

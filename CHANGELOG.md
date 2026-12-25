@@ -7,6 +7,19 @@
   `/breakthrough`; per step and as KPIs in `/cycle`, with findings when the drop exceeds 10 % of the bed pressure or
   the upward flow gets near the velocity that lifts the grains
 
+### Changed
+- Recovery of the product no longer counts the purge gas, which comes from outside the cycle (default cycle: 61 % -> 59 %)
+
+### Fixed
+- `/cycle` failed for a single refrigerant
+- `/cycle` with an empty feed composition returned a 500; negative fractions are rejected as well
+- a bed that starts idle went below zero absolute pressure
+- `/feed`: drawing a lot of vapour cooled the tank out of the property range and ended in a CoolProp error; the campaign
+  now stops when the tank pressure falls to the reducer outlet, and the page says so
+- parallel requests could read each other's CoolProp state and return wrong temperatures
+- `/sweep` accepted values outside the limits of a single calculation
+- the last column of the step table was cut off
+
 ## [1.1.0]
 
 ### Added

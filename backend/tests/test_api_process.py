@@ -83,3 +83,13 @@ def test_cycle_rejects_a_bad_composition(defaults, composition):
     r = client.post("/api/v1/cycle", json={"plant": {"feed_composition": composition},
                                            "steps": defaults["presets"]["vsa_4_step"]["steps"]})
     assert r.status_code == 422
+
+
+def test_feed_stops_when_the_tank_cannot_push(defaults):
+    # 300 kg/h of vapour from an unheated tank: it used to cool until CoolProp gave up
+    r = client.post("/api/v1/feed", json={**defaults["feed"], "fluid": "R134a", "mass_flow": 300})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["tank"]["p_bar"][-1] == pytest.approx(defaults["feed"]["reducer_bar"], rel=0.01)
+    assert body["tank"]["t_empty"] is None
+    assert any("cannot push" in f["text"] for f in body["findings"])

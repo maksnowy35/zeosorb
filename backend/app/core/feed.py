@@ -57,6 +57,7 @@ def analyse(setup: FeedSetup, n_campaign: int = 9) -> dict:
     fl = fluids.fluid(setup.fluid)
     setup.tank.mass_flow = setup.mass_flow
     setup.tank.p_min = setup.reducer + REDUCER_MARGIN
+    setup.tank.p_stop = setup.reducer
     tk = tank.simulate(setup.tank)
     comp0 = tk.feed_composition[0]
 
@@ -197,7 +198,7 @@ def findings(setup: FeedSetup, res: dict, line: feedline.LineResult, tk: tank.Ta
     camp = res["campaign"]
     if setup.tank.withdrawal == "vapour" and setup.tank.heater == "off":
         add("warning" if tk.t_pressure_low else "info",
-            f"Drawing vapour cools the tank from {t['T_C'][0]:.0f} °C to {t['T_C'][-1]:.0f} °C in {t['t_h'][-1]:.0f} h "
+            f"Drawing vapour cools the tank from {t['T_C'][0]:.0f} °C to {t['T_C'][-1]:.0f} °C in {t['t_h'][-1]:.2g} h "
             f"(pressure {t['p_bar'][0]:.1f} -> {t['p_bar'][-1]:.1f} bar). "
             + (f"After {tk.t_pressure_low:.1f} h it is below the {t['p_needed_bar']:.1f} bar the reducer needs. "
                if tk.t_pressure_low else "")
@@ -205,6 +206,10 @@ def findings(setup: FeedSetup, res: dict, line: feedline.LineResult, tk: tank.Ta
               f"{setup.tank.T0 - C0:.0f} °C.")
     elif tk.t_pressure_low:
         add("warning", f"After {tk.t_pressure_low:.1f} h the tank pressure falls below the {t['p_needed_bar']:.1f} bar the reducer needs.")
+    if tk.t_starved:
+        add("warning", f"After {tk.t_starved:.2g} h the tank is down to {t['p_bar'][-1]:.1f} bar and cannot push "
+                       f"{setup.mass_flow:.0f} kg/h through the reducer any more, so the campaign ends there. Heat the tank, "
+                       "draw liquid or take less flow.")
     if tk.t_empty:
         add("warning", f"The liquid runs out after {tk.t_empty:.1f} h.")
 
@@ -214,7 +219,7 @@ def findings(setup: FeedSetup, res: dict, line: feedline.LineResult, tk: tank.Ta
                        f"and {max(camp['outlet_C']):.0f} °C over the campaign, because the tank state changes. A temperature "
                        f"controller on the first jacket (or a heated tank) keeps it steady.")
     else:
-        add("info", f"Over {camp['t_h'][-1]:.0f} h the gas at the adsorber stays within {spread:.1f} K.")
+        add("info", f"Over {camp['t_h'][-1]:.2g} h the gas at the adsorber stays within {spread:.1f} K.")
 
     names = list(res["composition"])
     if len(names) > 1:
@@ -224,7 +229,7 @@ def findings(setup: FeedSetup, res: dict, line: feedline.LineResult, tk: tank.Ta
         shift = max(abs(fc[lead][0] - nominal), abs(fc[lead][-1] - nominal))
         if setup.tank.withdrawal == "vapour" and shift > 0.02:
             add("warning" if shift > 0.05 else "info", f"Vapour drawn off {setup.fluid} is not {setup.fluid}: it carries {fc[lead][0]:.0%} {lead} at the start and "
-                           f"{fc[lead][-1]:.0%} after {t['t_h'][-1]:.0f} h (nominal {nominal:.0%}). Drawing liquid and evaporating it "
+                           f"{fc[lead][-1]:.0%} after {t['t_h'][-1]:.2g} h (nominal {nominal:.0%}). Drawing liquid and evaporating it "
                            f"in the line keeps the feed at the blend's composition.")
 
     cap = res["capacity"]

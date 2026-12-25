@@ -47,6 +47,7 @@ class TankInput:
     mass_flow: float = 30.0             # kg/h
     duration: float = 8.0               # h
     p_min: float | None = None          # Pa, lowest tank pressure the reducer still works with
+    p_stop: float | None = None         # Pa, pressure at which the flow cannot be held any more
 
 
 @dataclass
@@ -62,6 +63,7 @@ class TankResult:
     liquid_composition: list[dict[str, float]]
     t_pressure_low: float | None    # h, when p dropped below p_min
     t_empty: float | None           # h, when the liquid ran out
+    t_starved: float | None = None  # h, when p reached p_stop and the campaign ended
     warnings: list[str] = field(default_factory=list)
 
     def outlet_enthalpy(self, i: int, withdrawal: Withdrawal, fl: fluids.Fluid) -> float:
@@ -146,10 +148,21 @@ def simulate(inp: TankInput, n_out: int = 121) -> TankResult:
     empty.terminal = True
     empty.direction = -1
 
+    # Below p_stop nothing pushes the set flow through the reducer. Without this the model would go on
+    # drawing vapour and cool the tank out of the range of the property data.
+    p0 = state(inp.T0, inp.fill_mass * np.array([comps[n] for n in names]))[1]
+    p_stop = inp.p_stop if inp.p_stop is not None and inp.p_stop < p0 else 0.5 * p0
+
+    def starved(_t, y):
+        return state(y[0], y[1:])[1] - p_stop
+    starved.terminal = True
+    starved.direction = -1
+
     t_end = inp.duration * 3600.0
     y0 = np.concatenate(([inp.T0], [inp.fill_mass * comps[n] for n in names]))
-    sol = solve_ivp(rhs, (0.0, t_end), y0, method="RK45", max_step=600.0, rtol=1e-6,
-                    atol=np.concatenate(([1e-4], np.full(len(names), 1e-4))), events=empty, dense_output=True)
+    max_step = min(600.0, 0.01 * inp.fill_mass / m_dot)      # at most 1 % of the fill per step
+    sol = solve_ivp(rhs, (0.0, t_end), y0, method="RK45", max_step=max_step, rtol=1e-6,
+                    atol=np.concatenate(([1e-4], np.full(len(names), 1e-4))), events=(empty, starved), dense_output=True)
     t_stop = sol.t[-1]
     t = np.linspace(0.0, t_stop, n_out)
     Y = sol.sol(t)
@@ -173,12 +186,13 @@ def simulate(inp: TankInput, n_out: int = 121) -> TankResult:
     if inp.p_min is not None and np.any(p < inp.p_min):
         i = int(np.argmax(p < inp.p_min))
         t_low = float(t[i] / 3600.0)
-    t_empty = float(t_stop / 3600.0) if sol.status == 1 else None
+    t_empty = float(t_stop / 3600.0) if len(sol.t_events[0]) else None
+    t_starved = float(t_stop / 3600.0) if len(sol.t_events[1]) else None
 
     return TankResult(
         t=t / 3600.0, T=T_arr, p=p, mass=masses.sum(axis=0), liquid_fraction=np.array(liquid_frac),
         q_heater=np.array(q_h), q_ambient=np.array(q_a), feed_composition=feed_c,
-        liquid_composition=liq_c, t_pressure_low=t_low, t_empty=t_empty, warnings=warnings,
+        liquid_composition=liq_c, t_pressure_low=t_low, t_empty=t_empty, t_starved=t_starved, warnings=warnings,
     )
 
 

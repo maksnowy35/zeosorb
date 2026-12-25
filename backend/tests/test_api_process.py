@@ -76,3 +76,10 @@ def test_cycle_rejects_missing_isotherm(defaults):
     r = client.post(f"{API}/cycle", json={"steps": steps, "plant": {"feed": "R22"}})
     assert r.status_code == 422
     assert "R22" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("composition", [{"R32": 0, "R125": 0}, {"R32": -1, "R125": 2}])
+def test_cycle_rejects_a_bad_composition(defaults, composition):
+    r = client.post("/api/v1/cycle", json={"plant": {"feed_composition": composition},
+                                           "steps": defaults["presets"]["vsa_4_step"]["steps"]})
+    assert r.status_code == 422

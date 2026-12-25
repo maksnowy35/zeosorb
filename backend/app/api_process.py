@@ -115,6 +115,8 @@ def _cycle_inputs(req: CycleRequest):
     for n in comp:
         if n not in materials.refrigerants():
             raise HTTPException(404, f"unknown refrigerant '{n}'")
+    if not comp:
+        raise HTTPException(422, "the feed composition is empty")
     total = sum(comp.values())
     comp = {k: v / total for k, v in comp.items()}
     if req.bed.zeolite not in materials.zeolites():

@@ -1,6 +1,6 @@
 """Request models for the process endpoints (feed line, cycle). Units: °C, bar (absolute for the reducer,
 gauge for the cycle steps), mm, kg/h."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -72,7 +72,7 @@ class CycleBedIn(BaseModel):
 
 class CyclePlantIn(BaseModel):
     feed: str = Field("R410A", description="refrigerant or blend")
-    feed_composition: dict[str, float] | None = Field(None, description="mass fractions, overrides the blend's nominal one")
+    feed_composition: dict[str, Annotated[float, Field(ge=0)]] | None = Field(None, description="mass fractions, overrides the blend's nominal one")
     feed_T_C: float = Field(100.0, ge=-40, le=300)
     feed_barg: float = Field(1.5, ge=-0.95, le=20)
     feed_flow: float = Field(10.0, gt=0, le=2000, description="kg/h")

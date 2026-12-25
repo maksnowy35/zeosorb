@@ -106,3 +106,9 @@ def test_separation_uses_blend_velocity():
     res = body["result"]
     assert res["weak"] == "R125"
     assert res["window"] > 0
+
+
+def test_sweep_keeps_the_limits_of_a_single_run():
+    r = client.post("/api/v1/sweep", json={"refrigerant": "R22", "zeolite": "4A", "parameter": "bed_height",
+                                           "start": 1, "stop": 50})
+    assert r.status_code == 422 and "bed_height" in r.json()["detail"]

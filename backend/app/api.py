@@ -193,6 +193,11 @@ def sweep(req: SweepRequest):
         raise HTTPException(422, "threshold sweep must stay within (0, 0.5)")
     if req.parameter == "tortuosity" and min(req.start, req.stop) < 1:
         raise HTTPException(422, "tortuosity must be >= 1")
+    # the values swept over have to stay within the limits of a single calculation
+    field = BedParams.model_fields[req.parameter]
+    upper = next((m.le for m in field.metadata if hasattr(m, "le")), None)
+    if upper is not None and max(req.start, req.stop) > upper:
+        raise HTTPException(422, f"{req.parameter} must be <= {upper:g}")
 
     xs = np.linspace(req.start, req.stop, req.n)
     out = {"t_breakthrough": [], "t_stoich": [], "sigma_rel": []}

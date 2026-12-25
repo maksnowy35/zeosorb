@@ -11,7 +11,6 @@ adsorption are estimates (see app/data/isotherms.json) - good enough to see tren
 settings, not to size a plant.
 """
 import json
-import math
 from dataclasses import dataclass
 from functools import lru_cache
 

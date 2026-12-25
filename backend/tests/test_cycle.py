@@ -145,3 +145,22 @@ def test_narrow_bed_on_a_big_pump_is_flagged():
     res = cycle.run(cycle.BedSpec(cells=8, diameter=0.05, height=2.0), plant, steps, max_cycles=1)
     text = " ".join(f["text"] for f in res["findings"])
     assert "Ergun" in text and "lifts the grains" in text
+
+
+def test_single_refrigerant_cycle():
+    res = cycle.run(FAST, cycle.Plant(feed={"R32": 1.0}), ten_steps(), max_cycles=2)
+    assert res["components"] == ["R32"]
+    assert res["kpi"]["feed_kg"] > 0 and res["kpi"]["mass_balance_error"] < 5e-3
+    assert "product_purity" not in res["kpi"]
+
+
+def test_idle_bed_keeps_a_physical_pressure():
+    res = cycle.run(FAST, cycle.Plant(), [cycle.Step("wait", 3600, "idle", "idle")], max_cycles=3)
+    assert min(res["series"]["A"]["P"]) > 0.05e5
+    assert res["kpi"]["mass_balance_error"] < 1e-3
+
+
+def test_purge_gas_is_not_counted_as_recovered():
+    # hardly any R125 in the feed, but the purge is pure R125
+    res = cycle.run(FAST, cycle.Plant(feed={"R32": 0.999, "R125": 0.001}), ten_steps(), max_cycles=3)
+    assert 0 <= res["kpi"]["product_recovery"] <= 1

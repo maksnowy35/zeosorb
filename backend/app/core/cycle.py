@@ -196,7 +196,11 @@ class Bed:
         return Y
 
     def initial(self, T0: float, P0: float = 0.2e5) -> np.ndarray:
+        """Feed gas at P0 and T0, the zeolite in equilibrium with it. An empty bed would swallow that gas
+        and pull the pressure below zero in a bed that starts idle."""
         y = np.zeros(self.size)
+        q0 = self.iso.q_star(self.y_feed[None, :] * P0 / 1e5, np.array([T0]))[0]
+        y[self.iq] = np.tile(q0, self.N)
         y[self.iT] = T0
         y[self.iy] = np.tile(self.y_feed[:-1], self.N)
         y[-1] = P0
@@ -363,7 +367,7 @@ class Bed:
         out = np.concatenate([
             qdot.reshape(N * nc, -1),
             Tdot,
-            ydot[:, : nc - 1, :].reshape(N * (nc - 1), -1),
+            ydot[:, : nc - 1, :].reshape(N * (nc - 1), T.shape[1]),     # no rows for a single refrigerant
             Pdot[None, :],
         ], axis=0)
         return out[:, 0] if one_d else out
@@ -700,7 +704,9 @@ def _report(bed: Bed, plant: Plant, steps, steps_rec, series, totals, profiles, 
     for b in ("A", "B"):
         t = totals[b]
         bal = t["feed"] + t["purge"] - t["regen"] - t["product"] - (inv_end[b] - inv_start[b])
-        closure.append(float(np.abs(bal * M).sum() / max((t["feed"] * M).sum(), 1e-12)))
+        # relative to the feed, or to what the bed holds in a cycle that takes (almost) none
+        scale = max((t["feed"] * M).sum(), (inv_start[b] * M).sum(), 1e-12)
+        closure.append(float(np.abs(bal * M).sum() / scale))
 
     strength = bed.iso.q_m * bed.iso.b_ref
     weak = int(np.argmin(strength))
@@ -727,7 +733,9 @@ def _report(bed: Bed, plant: Plant, steps, steps_rec, series, totals, profiles, 
     kpi["specific_energy_kWh_kg"] = (kpi["heat_in_kWh"] + kpi["compressor_kWh"]) / max(kpi["feed_kg"], 1e-9)
     if bed.nc > 1:
         kpi["product_purity"] = float(tot["product"][weak] / prod_total) if prod_total > 0 else None
-        kpi["product_recovery"] = float(tot["product"][weak] / feed[weak]) if feed[weak] > 0 else None
+        # the purge gas comes from outside, so it does not count as recovered (same for the regenerate)
+        prod_net = max(tot["product"][weak] - tot["purge"][weak], 0.0)
+        kpi["product_recovery"] = float(prod_net / feed[weak]) if feed[weak] > 0 else None
         regen_pos = np.maximum(regen_net, 0.0)
         kpi["extract_purity"] = float(tot["regen"][strong] / tot["regen"].sum()) if tot["regen"].sum() > 0 else None
         kpi["extract_recovery"] = float(regen_pos[strong] / feed[strong]) if feed[strong] > 0 else None

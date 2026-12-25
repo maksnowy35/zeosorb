@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,3 +95,21 @@ def test_feed_stops_when_the_tank_cannot_push(defaults):
     assert body["tank"]["p_bar"][-1] == pytest.approx(defaults["feed"]["reducer_bar"], rel=0.01)
     assert body["tank"]["t_empty"] is None
     assert any("cannot push" in f["text"] for f in body["findings"])
+
+
+def test_fluid_properties_survive_parallel_requests():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.core import fluids
+
+    fl = fluids.fluid("R410A")
+    temps = [300.0 + i for i in range(60)]
+    expected = [fl.pt(2.5e5, t).rho for t in temps]
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)           # threads take turns as often as possible
+    try:
+        with ThreadPoolExecutor(6) as pool:
+            for _ in range(5):
+                assert list(pool.map(lambda t: fl.pt(2.5e5, t).rho, temps)) == expected
+    finally:
+        sys.setswitchinterval(old)

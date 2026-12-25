@@ -6,8 +6,9 @@ Single refrigerants are real pure fluids. Blends (R410A, R407C, R404A, R507A) ar
 - as true mixtures of their components (Blend) where the composition matters: the bubble point
   in a storage tank, the composition of the vapour drawn off it and the dew point in the line.
 """
+import threading
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import CoolProp
 from CoolProp.CoolProp import AbstractState
@@ -18,6 +19,16 @@ P_ATM = 101325.0
 R_GAS = 8.314462618  # J/(mol K)
 
 FLUIDS = ("R32", "R22", "R134a", "R143a", "R125", "R152a", "R410A", "R407C", "R404A", "R507A")
+
+
+def _locked(method):
+    """An AbstractState is set by update() and read afterwards. The API runs requests in several threads
+    that share these objects, so one method has to finish before another one touches the state."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 @dataclass(frozen=True)
@@ -68,6 +79,7 @@ class Fluid:
         if key not in FLUIDS:
             raise ValueError(f"unknown fluid '{key}'")
         self.key = key
+        self._lock = threading.RLock()
         self._as = AbstractState("HEOS", key)
         self._sat_as = AbstractState("HEOS", key)   # separate object: saturation lookups must not
                                                      # overwrite the state being evaluated
@@ -113,6 +125,7 @@ class Fluid:
         )
 
     @lru_cache(maxsize=4096)
+    @_locked
     def sat_T(self, T: float) -> Saturation:
         return self._saturation(CoolProp.QT_INPUTS, T)
 
@@ -120,6 +133,7 @@ class Fluid:
         return self._sat_p(round(p, 1))
 
     @lru_cache(maxsize=4096)
+    @_locked
     def _sat_p(self, p: float) -> Saturation:
         return self._saturation(CoolProp.PQ_INPUTS, p)
 
@@ -128,6 +142,7 @@ class Fluid:
         return self.sat_T(T).p
 
     @lru_cache(maxsize=1024)
+    @_locked
     def p_bubble(self, T: float) -> float:
         a = self._sat_as
         a.update(CoolProp.QT_INPUTS, 0.0, T)
@@ -138,6 +153,7 @@ class Fluid:
 
     # ---- states -------------------------------------------------------------------
 
+    @_locked
     def ph(self, p: float, h: float) -> State:
         if p < self.p_crit:
             s = self.sat_p(p)
@@ -153,6 +169,7 @@ class Fluid:
         a.update(CoolProp.HmassP_INPUTS, h, p)
         return self._single_phase(p)
 
+    @_locked
     def pt(self, p: float, T: float) -> State:
         a = self._as
         a.update(CoolProp.PT_INPUTS, p, T)
@@ -177,6 +194,7 @@ class Fluid:
     def T_normal_boiling(self) -> float:
         return self.T_dew(P_ATM)
 
+    @_locked
     def ideal_gas_cp_molar(self, T: float = 350.0) -> float:
         """Molar cp of the vapour at low pressure [J/(mol K)], used by the bed energy balance."""
         a = self._as
@@ -217,6 +235,7 @@ class Blend:
 
     def __init__(self, names: tuple[str, ...]):
         self.names = names
+        self._lock = threading.RLock()
         self._as = AbstractState("HEOS", "&".join(names))
         refs = materials.refrigerants()
         self.M = [refs[n].molar_mass / 1000.0 for n in names]   # kg/mol
@@ -224,6 +243,7 @@ class Blend:
     def _set(self, mass_fractions: dict[str, float]) -> None:
         self._as.set_mass_fractions([mass_fractions.get(n, 0.0) for n in self.names])
 
+    @_locked
     def bubble(self, T: float, liquid: dict[str, float]) -> dict:
         """Bubble point of a liquid of given mass fractions: pressure, incipient vapour, latent heat."""
         a = self._as
@@ -240,12 +260,14 @@ class Blend:
         y_mass = mole_to_mass(dict(zip(self.names, y)))
         return {"p": a.p(), "vapour": y_mass, "h_fg": h_v - h_l, "rho_l": rho_l, "rho_v": rho_v}
 
+    @_locked
     def dew_temperature(self, p: float, composition: dict[str, float]) -> float:
         a = self._as
         self._set(composition)
         a.update(CoolProp.PQ_INPUTS, p, 1.0)
         return a.T()
 
+    @_locked
     def bubble_temperature(self, p: float, composition: dict[str, float]) -> float:
         a = self._as
         self._set(composition)
